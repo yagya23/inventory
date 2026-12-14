@@ -203,7 +203,7 @@
           ['strong', i.name],
           ['code', i.sku],
           ['span', 'Low at ' + i.minimum],
-          [i.qty <= i.minimum ? 'mark' : 'b', i.qty + ' units'],
+          [i.qty <= i.minimum ? 'mark' : 'b', i.qty + ' units' + (i.replenish ? ' · Add ' + i.replenish + ' to clear alert' : '')],
         )
       }
       el('history').replaceChildren()
