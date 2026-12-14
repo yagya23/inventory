@@ -119,3 +119,11 @@ test('competing issues cannot overdraw or create phantom movements', async (t) =
   await api(move, 400)
   assert.equal((await api({ ...move, delta: 4 })).items[0].qty, 6)
 })
+test('units required to clear the inclusive low stock threshold', async (t) => {
+  const { api } = await open(t)
+  const state = await api({ ...sample, qty: 0 })
+  assert.equal(state.items[0].replenish, 3)
+  const add = { action: 'move', id: 1, delta: 2, reason: 'Delivery' }
+  assert.equal((await api(add)).items[0].replenish, 1)
+  assert.equal((await api(add)).items[0].replenish, 0)
+})

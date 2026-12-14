@@ -7,7 +7,7 @@ export function setup(db) {
 }
 export function list(db) {
   return {
-    items: db.prepare('SELECT * FROM items ORDER BY qty>minimum, sku').all(),
+    items: db.prepare('SELECT *, MAX(0, minimum + 1 - qty) AS replenish FROM items ORDER BY qty>minimum, sku').all(),
     history: db
       .prepare(
         `SELECT sku,delta,reason,at FROM moves JOIN items ON item=items.id
