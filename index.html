@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>Stockroom</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0 auto;
+      padding: 5vw 5% 80px;
+      max-width: 1100px;
+      background: #f6f5ef;
+      color: #192923;
+      font: 16px/1.5 system-ui;
+      --ink: #105647;
+    }
+    header {
+      background: var(--ink);
+      color: white;
+      padding: clamp(20px, 4vw, 48px);
+      border-radius: 20px;
+    }
+    small {
+      letter-spacing: 0.15em;
+      font-weight: 700;
+      color: #e4ff99;
+    }
+    h1 {
+      font-size: clamp(40px, 7vw, 72px);
+      letter-spacing: -0.055em;
+      margin: 8px 0;
+    }
+    form,
+    article {
+      display: flex;
+      gap: 14px;
+      align-items: end;
+      flex-wrap: wrap;
+    }
+    form {
+      padding: 22px;
+      border-radius: 16px;
+      background: white;
+      margin-top: 22px;
+    }
+    label {
+      flex: 1 1 124px;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    input,
+    select,
+    button {
+      display: block;
+      width: 100%;
+      margin-top: 5px;
+      font: inherit;
+      border: 1px solid #bec6bf;
+      border-radius: 8px;
+      background: white;
+      color: inherit;
+      height: 45px;
+      padding: 0 12px;
+    }
+    button {
+      width: auto;
+      background: var(--ink);
+      color: white;
+      cursor: pointer;
+      border: none;
+      font-weight: bold;
+    }
+    button:hover {
+      filter: brightness(1.3);
+    }
+    article {
+      border-top: 1px solid #ced2ca;
+      padding: 16px 0;
+      align-items: center;
+      overflow-wrap: anywhere;
+    }
+    article > *:first-child {
+      flex: 1 1 180px;
+    }
+    mark {
+      background: #ffdfb6;
+      padding: 4px 10px;
+      border-radius: 6px;
+    }
+    #msg {
+      color: #972912;
+      position: sticky;
+      top: 0;
+      background: #fff0dd;
+    }
+    h2 {
+      margin-top: 36px;
+      letter-spacing: -0.04em;
+    }
+  </style>
+  <header>
+    <small>● &nbsp; INVENTORY / LOCAL</small>
+    <h1>Stockroom</h1>
+    <div id="summary">Loading…</div>
+  </header>
+  <form id="add">
+    <label
+      >SKU<input required name="sku" maxlength="24" pattern="[a-zA-Z0-9_\-]+"
+    /></label>
+    <label>Item name<input name="name" required maxlength="80" /></label>
+    <label
+      >Units<input required name="qty" type="number" min="0" max="999999"
+    /></label>
+    <label
+      >Low at<input required name="minimum" type="number" min="0" max="999999"
+    /></label>
+    <button>Add item</button>
+  </form>
+  <form id="move" hidden style="display: none">
+    <label>Item<select name="id"></select></label>
+    <label
+      >Change (+ / −)<input
+        required
+        type="number"
+        name="delta"
+        placeholder="-3"
+    /></label>
+    <label>Reason<input required name="reason" maxlength="80" /></label
+    ><button>Adjust stock</button>
+  </form>
+  <p role="alert" id="msg"></p>
+  <h2>On hand</h2>
+  <section id="rows"></section>
+  <h2>Recent movements · UTC</h2>
+  <section id="history"></section>
+  <script>
+    const el = (id) => document.getElementById(id)
+    function row(parent, ...fields) {
+      const line = document.createElement('article')
+      for (const [tag, value, click] of fields) {
+        const part = document.createElement(tag)
+        part.textContent = value
+        if (click) part.onclick = click
+        line.append(part)
+      }
+      el(parent).append(line)
+    }
+    let busy = false
+    async function refresh(input, form) {
+      if (busy) return
+      busy = true
+      el('msg').textContent = ''
+      try {
+        const response = await fetch(
+          '/api',
+          input
+            ? {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(input),
+              }
+            : {},
+        )
+        const data = await response.json()
+        if (!response.ok) throw Error(data)
+        form?.reset()
+        render(data)
+      } catch (error) {
+        el('msg').textContent = error.message
+      } finally {
+        busy = false
+      }
+    }
+    for (const form of document.forms)
+      form.onsubmit = (e) => {
+        e.preventDefault()
+        const data = Object.fromEntries(new FormData(form))
+        for (const key of ['qty', 'minimum', 'id', 'delta'])
+          if (key in data) data[key] = Number(data[key])
+        refresh({ ...data, action: form.getAttribute('id') }, form)
+      }
+    function render({ items, history }) {
+      el('summary').textContent =
+        items.length +
+        ' SKUs   ·   ' +
+        items.reduce((s, i) => s + i.qty, 0) +
+        ' units   ·   ' +
+        items.filter((i) => i.qty <= i.minimum).length +
+        ' low'
+      el('rows').textContent = items.length ? '' : 'Add your first item above.'
+      const select = el('move').elements.id
+      select.replaceChildren()
+      el('move').hidden = !items.length
+      el('move').style.display = items.length ? 'flex' : 'none'
+      for (const i of items) {
+        select.add(new Option(i.sku + ' · ' + i.name, i.id))
+        row(
+          'rows',
+          ['strong', i.name],
+          ['code', i.sku],
+          ['span', 'Low at ' + i.minimum],
+          [i.qty <= i.minimum ? 'mark' : 'b', i.qty + ' units'],
+        )
+      }
+      el('history').replaceChildren()
+      for (const m of history)
+        row(
+          'history',
+          ['strong', m.reason],
+          ['code', m.sku],
+          ['b', (m.delta > 0 ? '+' : '') + m.delta],
+          ['time', m.at],
+        )
+    }
+    refresh()
+  </script>
+</html>
